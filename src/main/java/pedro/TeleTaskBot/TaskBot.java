@@ -83,7 +83,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
         }
     }
 
-    @Scheduled(cron = "0 40 18 * * *", zone = "America/Sao_Paulo")
+    @Scheduled(cron = "0 15 * * * *", zone = "America/Sao_Paulo")
     public void teste() {
         Long chatId = routineService.getChatId();
         if (chatId != null) {
