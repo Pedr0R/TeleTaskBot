@@ -83,6 +83,16 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
         }
     }
 
+    @Scheduled(cron = "0 35 18 * * *", zone = "America/Sao_Paulo")
+    public void teste() {
+        Long chatId = routineService.getChatId();
+        if (chatId != null) {
+            String report = getDailyReportMessage(LocalDate.now());
+            sendMarkdown(chatId, report);
+        }
+    }
+
+
     private void handleAddRotina(long chatId, String[] parts) {
         if (parts.length < 4) {
             sendText(chatId, "⚠️ Uso incorreto. Exemplo: /addrotina segunda 08:30 Academia");
