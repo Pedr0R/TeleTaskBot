@@ -1,0 +1,10 @@
+{
+  "chatId" : 8303602615,
+  "weeklyRoutine" : {
+    "MONDAY" : [ {
+      "time" : "08:30",
+      "description" : "Academia"
+    } ]
+  },
+  "specificTasks" : [ ]
+}
