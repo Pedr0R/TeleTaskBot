@@ -1,0 +1,13 @@
+package pedro.TeleTaskBot;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class TeleTaskBotApplicationTests {
+
+	@Test
+	void contextLoads() {
+	}
+
+}
