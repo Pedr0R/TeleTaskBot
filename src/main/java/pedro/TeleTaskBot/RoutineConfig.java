@@ -9,6 +9,7 @@ public class RoutineConfig {
     private Long chatId;
     private Map<String, List<Task>> weeklyRoutine = new HashMap<>();
     private List<SpecificTask> specificTasks = new ArrayList<>();
+    private String lastReportSentDate;
 
     public RoutineConfig() {
     }
@@ -35,5 +36,13 @@ public class RoutineConfig {
 
     public void setSpecificTasks(List<SpecificTask> specificTasks) {
         this.specificTasks = specificTasks;
+    }
+
+    public String getLastReportSentDate() {
+        return lastReportSentDate;
+    }
+
+    public void setLastReportSentDate(String lastReportSentDate) {
+        this.lastReportSentDate = lastReportSentDate;
     }
 }

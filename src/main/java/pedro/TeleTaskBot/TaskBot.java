@@ -73,25 +73,36 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
         }
     }
 
-    // Roda todas as manhãs às 07:00 AM (fuso horário America/Sao_Paulo)
-    @Scheduled(cron = "0 0 7 * * *", zone = "America/Sao_Paulo")
-    public void sendMorningRoutine() {
-        Long chatId = routineService.getChatId();
-        if (chatId != null) {
-            String report = getDailyReportMessage(LocalDate.now());
-            sendMarkdown(chatId, report);
+    // Verifica e envia o relatório se o horário estiver entre 7 e 8 da manhã (fuso de Brasília)
+    public void checkAndSendMorningReport() {
+        java.time.ZonedDateTime now = java.time.ZonedDateTime.now(java.time.ZoneId.of("America/Sao_Paulo"));
+        int hour = now.getHour();
+        
+        System.out.println("Ping recebido do UptimeRobot às " + now + " (Hora: " + hour + ")");
+
+        // Verifica se a hora está entre 7 e 8 da manhã (07:00 até 07:59:59)
+        if (hour == 20) {
+            LocalDate today = now.toLocalDate();
+            String todayStr = today.toString(); // yyyy-MM-dd
+
+            // Só envia se ainda não tiver enviado hoje
+            String lastSent = routineService.getConfig().getLastReportSentDate();
+            if (lastSent == null || !lastSent.equals(todayStr)) {
+                Long chatId = routineService.getChatId();
+                if (chatId != null) {
+                    String report = getDailyReportMessage(today);
+                    sendMarkdown(chatId, report);
+
+                    // Salva a data de envio de forma persistente para não duplicar no mesmo dia
+                    routineService.getConfig().setLastReportSentDate(todayStr);
+                    routineService.saveToFile();
+                    System.out.println("Relatório diário enviado com sucesso para o chatId: " + chatId);
+                }
+            } else {
+                System.out.println("Relatório de hoje já foi enviado anteriormente.");
+            }
         }
     }
-
-    @Scheduled(cron = "0 * * * * *", zone = "America/Sao_Paulo")
-    public void teste() {
-        Long chatId = routineService.getChatId();
-        if (chatId != null) {
-            String report = getDailyReportMessage(LocalDate.now());
-            sendMarkdown(chatId, report);
-        }
-    }
-
 
     private void handleAddRotina(long chatId, String[] parts) {
         if (parts.length < 4) {

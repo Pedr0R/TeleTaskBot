@@ -6,10 +6,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class HomeController {
 
+    private final TaskBot taskBot;
+
+    public HomeController(TaskBot taskBot) {
+        this.taskBot = taskBot;
+    }
+
     @GetMapping("/")
     public String home() {
-        TaskBot handler;
-
+        taskBot.checkAndSendMorningReport();
         return "Bot is running successfully!";
     }
 }
