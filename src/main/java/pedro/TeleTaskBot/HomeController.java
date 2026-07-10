@@ -8,6 +8,8 @@ public class HomeController {
 
     @GetMapping("/")
     public String home() {
+        TaskBot handler;
+
         return "Bot is running successfully!";
     }
 }
