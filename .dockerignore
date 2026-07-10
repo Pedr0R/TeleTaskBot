@@ -1,0 +1,11 @@
+target/
+.git/
+.idea/
+.mvn/
+mvnw
+mvnw.cmd
+Dockerfile
+.dockerignore
+HELP.md
+routine.json
+*.log
