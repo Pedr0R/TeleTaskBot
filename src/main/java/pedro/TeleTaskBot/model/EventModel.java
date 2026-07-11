@@ -1,18 +1,29 @@
 package pedro.TeleTaskBot.model;
 
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
+import jakarta.persistence.*;
 
-public class EventModel {
+@Entity(name = "tb_events")
+public class EventModel implements ScheduledItem {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
     private String date; // Formato yyyy-MM-dd
     private String time; // Formato HH:mm
     private String description;
 
+    public void setUser(UserModel user) {
+        this.user = user;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
     @ManyToOne
     @JoinColumn(name = "user_id")
     private UserModel user;
-
 
     public EventModel() {
     }

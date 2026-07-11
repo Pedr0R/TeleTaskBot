@@ -15,7 +15,7 @@ public class HomeController {
 
     @GetMapping("/")
     public String home() {
-        taskBot.checkAndSendMorningReport();
+        taskBot.sendStartupReport();
         return "Bot is running successfully!";
     }
 }
