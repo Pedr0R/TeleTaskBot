@@ -1,16 +1,20 @@
-package pedro.TeleTaskBot;
+package pedro.TeleTaskBot.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import org.springframework.stereotype.Service;
 
 import jakarta.annotation.PostConstruct;
+import pedro.TeleTaskBot.bot.TaskBot;
+import pedro.TeleTaskBot.config.RoutineConfig;
+import pedro.TeleTaskBot.model.SpecificTask;
+import pedro.TeleTaskBot.model.Task;
+
 import java.io.File;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 
 @Service

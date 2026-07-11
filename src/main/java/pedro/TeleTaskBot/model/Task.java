@@ -1,25 +1,15 @@
-package pedro.TeleTaskBot;
+package pedro.TeleTaskBot.model;
 
-public class SpecificTask {
-    private String date; // Formato yyyy-MM-dd
-    private String time; // Formato HH:mm
+public class Task {
+    private String time;
     private String description;
 
-    public SpecificTask() {
+    public Task() {
     }
 
-    public SpecificTask(String date, String time, String description) {
-        this.date = date;
+    public Task(String time, String description) {
         this.time = time;
         this.description = description;
-    }
-
-    public String getDate() {
-        return date;
-    }
-
-    public void setDate(String date) {
-        this.date = date;
     }
 
     public String getTime() {

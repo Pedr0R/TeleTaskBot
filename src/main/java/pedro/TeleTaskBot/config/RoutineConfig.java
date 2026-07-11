@@ -1,4 +1,7 @@
-package pedro.TeleTaskBot;
+package pedro.TeleTaskBot.config;
+
+import pedro.TeleTaskBot.model.Task;
+import pedro.TeleTaskBot.model.SpecificTask;
 
 import java.util.ArrayList;
 import java.util.HashMap;

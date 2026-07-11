@@ -1,6 +1,7 @@
-package pedro.TeleTaskBot;
+package pedro.TeleTaskBot.bot;
 
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
@@ -10,6 +11,10 @@ import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
+import pedro.TeleTaskBot.config.RoutineConfig;
+import pedro.TeleTaskBot.model.SpecificTask;
+import pedro.TeleTaskBot.model.Task;
+import pedro.TeleTaskBot.service.RoutineService;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -40,6 +45,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
 
     @Override
     public void consume(Update update) {
+        this.checkAndSendMorningReport();
         if (update.hasMessage() && update.getMessage().hasText()) {
             String messageText = update.getMessage().getText().trim();
             long chatId = update.getMessage().getChatId();
@@ -51,24 +57,16 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
             String[] parts = messageText.split(" ", 4);
             String command = parts[0].toLowerCase();
 
-            if (command.equals("/start") || command.equals("/help") || command.equals("/ajuda")) {
-                sendHelp(chatId);
-            } else if (command.equals("/hoje") || command.equals("/today")) {
-                sendHTML(chatId, getDailyReportMessage(LocalDate.now()));
-            } else if (command.equals("/rotina") || command.equals("/routine")) {
-                sendWeeklyRoutine(chatId);
-            } else if (command.equals("/agenda") || command.equals("/schedule")) {
-                sendSpecificTasks(chatId);
-            } else if (command.equals("/addrotina")) {
-                handleAddRotina(chatId, parts);
-            } else if (command.equals("/addagenda")) {
-                handleAddAgenda(chatId, parts);
-            } else if (command.equals("/delrotina")) {
-                handleDelRotina(chatId, messageText);
-            } else if (command.equals("/delagenda")) {
-                handleDelAgenda(chatId, messageText);
-            } else {
-                sendText(chatId, "Comando não reconhecido. Digite /ajuda para ver os comandos disponíveis.");
+            switch (command) {
+                case "/start", "/help", "/ajuda" -> sendHelp(chatId);
+                case "/hoje", "/today" -> sendHTML(chatId, getDailyReportMessage(LocalDate.now()));
+                case "/rotina", "/routine" -> sendWeeklyRoutine(chatId);
+                case "/agenda", "/schedule" -> sendSpecificTasks(chatId);
+                case "/addrotina" -> handleAddRotina(chatId, parts);
+                case "/addagenda" -> handleAddAgenda(chatId, parts);
+                case "/delrotina" -> handleDelRotina(chatId, messageText);
+                case "/delagenda" -> handleDelAgenda(chatId, messageText);
+                default -> sendText(chatId, "Comando não reconhecido. Digite /ajuda para ver os comandos disponíveis.");
             }
         }
     }
@@ -102,6 +100,19 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
                 System.out.println("Relatório de hoje já foi enviado anteriormente.");
             }
         //}
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void sendStartupReport() {
+        System.out.println("Servidor iniciado. Enviando relatório de hoje automaticamente...");
+        Long chatId = routineService.getChatId();
+        if (chatId != null) {
+            String report = getDailyReportMessage(LocalDate.now());
+            sendHTML(chatId, report);
+            System.out.println("Relatório de inicialização enviado com sucesso para o chatId: " + chatId);
+        } else {
+            System.err.println("Não foi possível enviar o relatório de inicialização: chatId ainda não cadastrado.");
+        }
     }
 
     private void handleAddRotina(long chatId, String[] parts) {
@@ -242,18 +253,23 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
     }
 
     private void sendHelp(long chatId) {
-        String helpText = "🤖 <b>Comandos do TeleTaskBot:</b>\n\n" +
-                "🌅 <b>Visualização:</b>\n" +
-                "/hoje - Mostra as tarefas programadas para hoje\n" +
-                "/rotina - Mostra a rotina semanal recorrente\n" +
-                "/agenda - Mostra as tarefas com data específica\n\n" +
-                "➕ <b>Adicionar:</b>\n" +
-                "/addrotina &lt;dia&gt; &lt;HH:MM&gt; &lt;tarefa&gt; - Adiciona tarefa semanal recorrente (ex: `/addrotina segunda 08:30 Academia`)\n" +
-                "/addagenda &lt;AAAA-MM-DD&gt; &lt;HH:MM&gt; &lt;tarefa&gt; - Agenda em data específica (ex: `/addagenda 2026-07-12 15:00 Dentista`)\n\n" +
-                "❌ <b>Remover:</b>\n" +
-                "/delrotina &lt;dia&gt; &lt;índice&gt; - Remove tarefa da rotina semanal (ex: `/delrotina segunda 0`)\n" +
-                "/delagenda &lt;índice&gt; - Remove tarefa agendada específica (ex: `/delagenda 0`)\n\n" +
-                "💡 <i>O bot salvará seu Chat ID na primeira interação e enviará sua rotina automaticamente todos os dias às 07:00 AM!</i>";
+        String helpText = """
+                🤖 <b>Comandos do TeleTaskBot:</b>
+                
+                🌅 <b>Visualização:</b>
+                /hoje - Mostra as tarefas programadas para hoje
+                /rotina - Mostra a rotina semanal recorrente
+                /agenda - Mostra as tarefas com data específica
+                
+                ➕ <b>Adicionar:</b>
+                /addrotina &lt;dia&gt; &lt;HH:MM&gt; &lt;tarefa&gt; - Adiciona tarefa semanal recorrente (ex: `/addrotina segunda 08:30 Academia`)
+                /addagenda &lt;AAAA-MM-DD&gt; &lt;HH:MM&gt; &lt;tarefa&gt; - Agenda em data específica (ex: `/addagenda 2026-07-12 15:00 Dentista`)
+                
+                ❌ <b>Remover:</b>
+                /delrotina &lt;dia&gt; &lt;índice&gt; - Remove tarefa da rotina semanal (ex: `/delrotina segunda 0`)
+                /delagenda &lt;índice&gt; - Remove tarefa agendada específica (ex: `/delagenda 0`)
+                
+                💡 <i>O bot salvará seu Chat ID na primeira interação e enviará sua rotina automaticamente todos os dias às 07:00 AM!</i>""";
         sendHTML(chatId, helpText);
     }
 

@@ -1,7 +1,8 @@
-package pedro.TeleTaskBot;
+package pedro.TeleTaskBot.controller;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import pedro.TeleTaskBot.bot.TaskBot;
 
 @RestController
 public class HomeController {
