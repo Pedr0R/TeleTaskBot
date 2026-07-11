@@ -94,7 +94,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
                     sendMarkdown(chatId, report);
 
                     // Salva a data de envio de forma persistente para não duplicar no mesmo dia
-                    routineService.getConfig().setLastReportSentDate(todayStr);
+                    // routineService.getConfig().setLastReportSentDate(todayStr);
                     routineService.saveToFile();
                     System.out.println("Relatório diário enviado com sucesso para o chatId: " + chatId);
                 }
