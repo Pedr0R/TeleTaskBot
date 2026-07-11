@@ -54,7 +54,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
             if (command.equals("/start") || command.equals("/help") || command.equals("/ajuda")) {
                 sendHelp(chatId);
             } else if (command.equals("/hoje") || command.equals("/today")) {
-                sendMarkdown(chatId, getDailyReportMessage(LocalDate.now()));
+                sendHTML(chatId, getDailyReportMessage(LocalDate.now()));
             } else if (command.equals("/rotina") || command.equals("/routine")) {
                 sendWeeklyRoutine(chatId);
             } else if (command.equals("/agenda") || command.equals("/schedule")) {
@@ -81,7 +81,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
         System.out.println("Ping recebido do UptimeRobot às " + now + " (Hora: " + hour + ")");
 
         // Verifica se a hora está entre 7 e 8 da manhã (07:00 até 07:59:59)
-        //if (hour == 20) {
+        //if (hour == 7) {
             LocalDate today = now.toLocalDate();
             String todayStr = today.toString(); // yyyy-MM-dd
 
@@ -91,7 +91,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
                 Long chatId = routineService.getChatId();
                 if (chatId != null) {
                     String report = getDailyReportMessage(today);
-                    sendMarkdown(chatId, report);
+                    sendHTML(chatId, report);
 
                     // Salva a data de envio de forma persistente para não duplicar no mesmo dia
                     // routineService.getConfig().setLastReportSentDate(todayStr);
@@ -194,19 +194,19 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
             sendText(chatId, "Sua rotina semanal está vazia.");
             return;
         }
-        StringBuilder sb = new StringBuilder("📅 *Sua Rotina Semanal:*\n\n");
+        StringBuilder sb = new StringBuilder("📅 <b>Sua Rotina Semanal:</b>\n\n");
         String[] days = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"};
         for (String day : days) {
             List<Task> tasks = config.getWeeklyRoutine().get(day);
             if (tasks != null && !tasks.isEmpty()) {
-                sb.append("*").append(translateDayToPt(day)).append(":*\n");
+                sb.append("<b>").append(translateDayToPt(day)).append(":</b>\n");
                 for (int i = 0; i < tasks.size(); i++) {
-                    sb.append("  `").append(i).append("`. ").append(tasks.get(i).toString()).append("\n");
+                    sb.append("  <code>").append(i).append("</code>. ").append(tasks.get(i).toString()).append("\n");
                 }
                 sb.append("\n");
             }
         }
-        sendMarkdown(chatId, sb.toString());
+        sendHTML(chatId, sb.toString());
     }
 
     private void sendSpecificTasks(long chatId) {
@@ -215,12 +215,12 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
             sendText(chatId, "Sua agenda de tarefas específicas está vazia.");
             return;
         }
-        StringBuilder sb = new StringBuilder("📅 *Suas Tarefas Agendadas:*\n\n");
+        StringBuilder sb = new StringBuilder("📅 <b>Suas Tarefas Agendadas:</b>\n\n");
         for (int i = 0; i < tasks.size(); i++) {
             SpecificTask st = tasks.get(i);
-            sb.append("`").append(i).append("`. [").append(st.getDate()).append(" ").append(st.getTime()).append("] - ").append(st.getDescription()).append("\n");
+            sb.append("<code>").append(i).append("</code>. [").append(st.getDate()).append(" ").append(st.getTime()).append("] - ").append(st.getDescription()).append("\n");
         }
-        sendMarkdown(chatId, sb.toString());
+        sendHTML(chatId, sb.toString());
     }
 
     private String getDailyReportMessage(LocalDate date) {
@@ -229,32 +229,32 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
         String formattedDate = date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
 
         StringBuilder sb = new StringBuilder();
-        sb.append("🌅 *BOM DIA! Sua agenda de hoje (").append(ptDay).append(" - ").append(formattedDate).append("):*\n\n");
+        sb.append("🌅 <b>BOM DIA! Sua agenda de hoje (").append(ptDay).append(" - ").append(formattedDate).append("):</b>\n\n");
 
         if (tasks.isEmpty()) {
             sb.append("Você não tem nenhuma tarefa agendada para hoje! Aproveite seu dia. 😊");
         } else {
             for (Task t : tasks) {
-                sb.append("⏰ *").append(t.getTime()).append("* - ").append(t.getDescription()).append("\n");
+                sb.append("⏰ <b>").append(t.getTime()).append("</b> - ").append(t.getDescription()).append("\n");
             }
         }
         return sb.toString();
     }
 
     private void sendHelp(long chatId) {
-        String helpText = "🤖 *Comandos do TeleTaskBot:*\n\n" +
-                "🌅 *Visualização:*\n" +
+        String helpText = "🤖 <b>Comandos do TeleTaskBot:</b>\n\n" +
+                "🌅 <b>Visualização:</b>\n" +
                 "/hoje - Mostra as tarefas programadas para hoje\n" +
                 "/rotina - Mostra a rotina semanal recorrente\n" +
                 "/agenda - Mostra as tarefas com data específica\n\n" +
-                "➕ *Adicionar:*\n" +
-                "/addrotina <dia> <HH:MM> <tarefa> - Adiciona tarefa semanal recorrente (ex: `/addrotina segunda 08:30 Academia`)\n" +
-                "/addagenda <AAAA-MM-DD> <HH:MM> <tarefa> - Agenda em data específica (ex: `/addagenda 2026-07-12 15:00 Dentista`)\n\n" +
-                "❌ *Remover:*\n" +
-                "/delrotina <dia> <índice> - Remove tarefa da rotina semanal (ex: `/delrotina segunda 0`)\n" +
-                "/delagenda <índice> - Remove tarefa agendada específica (ex: `/delagenda 0`)\n\n" +
-                "💡 _O bot salvará seu Chat ID na primeira interação e enviará sua rotina automaticamente todos os dias às 07:00 AM!_";
-        sendMarkdown(chatId, helpText);
+                "➕ <b>Adicionar:</b>\n" +
+                "/addrotina &lt;dia&gt; &lt;HH:MM&gt; &lt;tarefa&gt; - Adiciona tarefa semanal recorrente (ex: `/addrotina segunda 08:30 Academia`)\n" +
+                "/addagenda &lt;AAAA-MM-DD&gt; &lt;HH:MM&gt; &lt;tarefa&gt; - Agenda em data específica (ex: `/addagenda 2026-07-12 15:00 Dentista`)\n\n" +
+                "❌ <b>Remover:</b>\n" +
+                "/delrotina &lt;dia&gt; &lt;índice&gt; - Remove tarefa da rotina semanal (ex: `/delrotina segunda 0`)\n" +
+                "/delagenda &lt;índice&gt; - Remove tarefa agendada específica (ex: `/delagenda 0`)\n\n" +
+                "💡 <i>O bot salvará seu Chat ID na primeira interação e enviará sua rotina automaticamente todos os dias às 07:00 AM!</i>";
+        sendHTML(chatId, helpText);
     }
 
     private void sendText(long chatId, String text) {
@@ -269,11 +269,11 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
         }
     }
 
-    private void sendMarkdown(long chatId, String text) {
+    private void sendHTML(long chatId, String text) {
         SendMessage message = SendMessage.builder()
                 .chatId(chatId)
                 .text(text)
-                .parseMode("Markdown")
+                .parseMode("HTML")
                 .build();
         try {
             telegramClient.execute(message);
