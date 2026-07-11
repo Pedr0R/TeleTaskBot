@@ -12,8 +12,8 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 import pedro.TeleTaskBot.config.RoutineConfig;
-import pedro.TeleTaskBot.model.SpecificTask;
-import pedro.TeleTaskBot.model.Task;
+import pedro.TeleTaskBot.model.EventModel;
+import pedro.TeleTaskBot.model.TaskModel;
 import pedro.TeleTaskBot.service.RoutineService;
 
 import java.time.LocalDate;
@@ -208,11 +208,11 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
         StringBuilder sb = new StringBuilder("📅 <b>Sua Rotina Semanal:</b>\n\n");
         String[] days = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"};
         for (String day : days) {
-            List<Task> tasks = config.getWeeklyRoutine().get(day);
-            if (tasks != null && !tasks.isEmpty()) {
+            List<TaskModel> taskModels = config.getWeeklyRoutine().get(day);
+            if (taskModels != null && !taskModels.isEmpty()) {
                 sb.append("<b>").append(translateDayToPt(day)).append(":</b>\n");
-                for (int i = 0; i < tasks.size(); i++) {
-                    sb.append("  <code>").append(i).append("</code>. ").append(tasks.get(i).toString()).append("\n");
+                for (int i = 0; i < taskModels.size(); i++) {
+                    sb.append("  <code>").append(i).append("</code>. ").append(taskModels.get(i).toString()).append("\n");
                 }
                 sb.append("\n");
             }
@@ -221,31 +221,31 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
     }
 
     private void sendSpecificTasks(long chatId) {
-        List<SpecificTask> tasks = routineService.getConfig().getSpecificTasks();
+        List<EventModel> tasks = routineService.getConfig().getSpecificTasks();
         if (tasks.isEmpty()) {
             sendText(chatId, "Sua agenda de tarefas específicas está vazia.");
             return;
         }
         StringBuilder sb = new StringBuilder("📅 <b>Suas Tarefas Agendadas:</b>\n\n");
         for (int i = 0; i < tasks.size(); i++) {
-            SpecificTask st = tasks.get(i);
+            EventModel st = tasks.get(i);
             sb.append("<code>").append(i).append("</code>. [").append(st.getDate()).append(" ").append(st.getTime()).append("] - ").append(st.getDescription()).append("\n");
         }
         sendHTML(chatId, sb.toString());
     }
 
     private String getDailyReportMessage(LocalDate date) {
-        List<Task> tasks = routineService.getTasksForDate(date);
+        List<TaskModel> taskModels = routineService.getTasksForDate(date);
         String ptDay = translateDayToPt(date.getDayOfWeek().name());
         String formattedDate = date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
 
         StringBuilder sb = new StringBuilder();
         sb.append("🌅 <b>BOM DIA! Sua agenda de hoje (").append(ptDay).append(" - ").append(formattedDate).append("):</b>\n\n");
 
-        if (tasks.isEmpty()) {
+        if (taskModels.isEmpty()) {
             sb.append("Você não tem nenhuma tarefa agendada para hoje! Aproveite seu dia. 😊");
         } else {
-            for (Task t : tasks) {
+            for (TaskModel t : taskModels) {
                 sb.append("⏰ <b>").append(t.getTime()).append("</b> - ").append(t.getDescription()).append("\n");
             }
         }

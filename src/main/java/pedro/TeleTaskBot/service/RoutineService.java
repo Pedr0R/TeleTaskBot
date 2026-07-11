@@ -5,10 +5,9 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import org.springframework.stereotype.Service;
 
 import jakarta.annotation.PostConstruct;
-import pedro.TeleTaskBot.bot.TaskBot;
 import pedro.TeleTaskBot.config.RoutineConfig;
-import pedro.TeleTaskBot.model.SpecificTask;
-import pedro.TeleTaskBot.model.Task;
+import pedro.TeleTaskBot.model.EventModel;
+import pedro.TeleTaskBot.model.TaskModel;
 
 import java.io.File;
 import java.io.IOException;
@@ -64,15 +63,15 @@ public class RoutineService {
     public synchronized void addWeeklyTask(String dayOfWeek, String time, String description) {
         String day = dayOfWeek.toUpperCase();
         config.getWeeklyRoutine().putIfAbsent(day, new ArrayList<>());
-        config.getWeeklyRoutine().get(day).add(new Task(time, description));
+        config.getWeeklyRoutine().get(day).add(new TaskModel(time, description));
         saveToFile();
     }
 
     public synchronized boolean removeWeeklyTask(String dayOfWeek, int index) {
         String day = dayOfWeek.toUpperCase();
-        List<Task> tasks = config.getWeeklyRoutine().get(day);
-        if (tasks != null && index >= 0 && index < tasks.size()) {
-            tasks.remove(index);
+        List<TaskModel> taskModels = config.getWeeklyRoutine().get(day);
+        if (taskModels != null && index >= 0 && index < taskModels.size()) {
+            taskModels.remove(index);
             saveToFile();
             return true;
         }
@@ -80,12 +79,12 @@ public class RoutineService {
     }
 
     public synchronized void addSpecificTask(String date, String time, String description) {
-        config.getSpecificTasks().add(new SpecificTask(date, time, description));
+        config.getSpecificTasks().add(new EventModel(date, time, description));
         saveToFile();
     }
 
     public synchronized boolean removeSpecificTask(int index) {
-        List<SpecificTask> tasks = config.getSpecificTasks();
+        List<EventModel> tasks = config.getSpecificTasks();
         if (index >= 0 && index < tasks.size()) {
             tasks.remove(index);
             saveToFile();
@@ -94,28 +93,28 @@ public class RoutineService {
         return false;
     }
 
-    public List<Task> getTasksForDate(LocalDate date) {
-        List<Task> dailyTasks = new ArrayList<>();
+    public List<TaskModel> getTasksForDate(LocalDate date) {
+        List<TaskModel> dailyTaskModels = new ArrayList<>();
 
         // 1. Pega rotina semanal para o dia da semana correspondente (ex: MONDAY)
         String dayOfWeekName = date.getDayOfWeek().name();
-        List<Task> weekly = config.getWeeklyRoutine().get(dayOfWeekName);
+        List<TaskModel> weekly = config.getWeeklyRoutine().get(dayOfWeekName);
         if (weekly != null) {
-            dailyTasks.addAll(weekly);
+            dailyTaskModels.addAll(weekly);
         }
 
         // 2. Pega tarefas específicas para esta data (yyyy-MM-dd)
         String dateStr = date.toString();
-        for (SpecificTask st : config.getSpecificTasks()) {
+        for (EventModel st : config.getSpecificTasks()) {
             if (st.getDate().equals(dateStr)) {
-                dailyTasks.add(new Task(st.getTime(), st.getDescription()));
+                dailyTaskModels.add(new TaskModel(st.getTime(), st.getDescription()));
             }
         }
 
         // 3. Ordena as tarefas pelo horário chronologicamente
-        dailyTasks.sort(Comparator.comparing(Task::getTime));
+        dailyTaskModels.sort(Comparator.comparing(TaskModel::getTime));
 
-        return dailyTasks;
+        return dailyTaskModels;
     }
 
     public RoutineConfig getConfig() {

@@ -1,7 +1,7 @@
 package pedro.TeleTaskBot.config;
 
-import pedro.TeleTaskBot.model.Task;
-import pedro.TeleTaskBot.model.SpecificTask;
+import pedro.TeleTaskBot.model.TaskModel;
+import pedro.TeleTaskBot.model.EventModel;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -10,8 +10,8 @@ import java.util.Map;
 
 public class RoutineConfig {
     private Long chatId;
-    private Map<String, List<Task>> weeklyRoutine = new HashMap<>();
-    private List<SpecificTask> specificTasks = new ArrayList<>();
+    private Map<String, List<TaskModel>> weeklyRoutine = new HashMap<>();
+    private List<EventModel> eventModels = new ArrayList<>();
     private String lastReportSentDate;
 
     public RoutineConfig() {
@@ -25,20 +25,20 @@ public class RoutineConfig {
         this.chatId = chatId;
     }
 
-    public Map<String, List<Task>> getWeeklyRoutine() {
+    public Map<String, List<TaskModel>> getWeeklyRoutine() {
         return weeklyRoutine;
     }
 
-    public void setWeeklyRoutine(Map<String, List<Task>> weeklyRoutine) {
+    public void setWeeklyRoutine(Map<String, List<TaskModel>> weeklyRoutine) {
         this.weeklyRoutine = weeklyRoutine;
     }
 
-    public List<SpecificTask> getSpecificTasks() {
-        return specificTasks;
+    public List<EventModel> getSpecificTasks() {
+        return eventModels;
     }
 
-    public void setSpecificTasks(List<SpecificTask> specificTasks) {
-        this.specificTasks = specificTasks;
+    public void setSpecificTasks(List<EventModel> eventModels) {
+        this.eventModels = eventModels;
     }
 
     public String getLastReportSentDate() {

@@ -1,14 +1,23 @@
 package pedro.TeleTaskBot.model;
 
-public class SpecificTask {
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+
+public class EventModel {
     private String date; // Formato yyyy-MM-dd
     private String time; // Formato HH:mm
     private String description;
 
-    public SpecificTask() {
+    @ManyToOne
+    @JoinColumn(name = "user_id")
+    private UserModel user;
+
+
+    public EventModel() {
     }
 
-    public SpecificTask(String date, String time, String description) {
+    public EventModel(String date, String time, String description) {
         this.date = date;
         this.time = time;
         this.description = description;

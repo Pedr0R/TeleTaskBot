@@ -1,13 +1,20 @@
 package pedro.TeleTaskBot.model;
 
-public class Task {
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+
+public class TaskModel {
     private String time;
     private String description;
 
-    public Task() {
+    @ManyToOne
+    @JoinColumn(name = "user_id")
+    private UserModel user;
+
+    public TaskModel() {
     }
 
-    public Task(String time, String description) {
+    public TaskModel(String time, String description) {
         this.time = time;
         this.description = description;
     }
