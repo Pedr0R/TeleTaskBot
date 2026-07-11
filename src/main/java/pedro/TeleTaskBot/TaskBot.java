@@ -81,7 +81,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
         System.out.println("Ping recebido do UptimeRobot às " + now + " (Hora: " + hour + ")");
 
         // Verifica se a hora está entre 7 e 8 da manhã (07:00 até 07:59:59)
-        if (hour == 20) {
+        //if (hour == 20) {
             LocalDate today = now.toLocalDate();
             String todayStr = today.toString(); // yyyy-MM-dd
 
@@ -101,7 +101,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
             } else {
                 System.out.println("Relatório de hoje já foi enviado anteriormente.");
             }
-        }
+        //}
     }
 
     private void handleAddRotina(long chatId, String[] parts) {
