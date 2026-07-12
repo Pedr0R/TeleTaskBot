@@ -1,16 +1,17 @@
 package pedro.TeleTaskBot.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
-import jakarta.annotation.PostConstruct;
 import pedro.TeleTaskBot.config.RoutineConfig;
 import pedro.TeleTaskBot.model.EventModel;
+import pedro.TeleTaskBot.model.ScheduledItem;
 import pedro.TeleTaskBot.model.TaskModel;
+import pedro.TeleTaskBot.model.UserModel;
+import pedro.TeleTaskBot.repository.EventRepository;
+import pedro.TeleTaskBot.repository.TaskRepository;
+import pedro.TeleTaskBot.repository.UserRepository;
 
-import java.io.File;
-import java.io.IOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -19,105 +20,131 @@ import java.util.List;
 @Service
 public class RoutineService {
 
-    private final String FILE_PATH = "routine.json";
-    private final ObjectMapper objectMapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
-    private RoutineConfig config;
+    private final UserRepository userRepository;
+    private final TaskRepository taskRepository;
+    private final EventRepository eventRepository;
 
-    @PostConstruct
-    public void init() {
-        File file = new File(FILE_PATH);
-        if (file.exists()) {
-            try {
-                config = objectMapper.readValue(file, RoutineConfig.class);
-            } catch (IOException e) {
-                System.err.println("Erro ao carregar o arquivo de rotina. Criando um novo.");
-                e.printStackTrace();
-                config = new RoutineConfig();
-            }
-        } else {
-            config = new RoutineConfig();
-            saveToFile();
-        }
-    }
-
-    public synchronized void saveToFile() {
-        try {
-            objectMapper.writeValue(new File(FILE_PATH), config);
-        } catch (IOException e) {
-            System.err.println("Erro ao salvar o arquivo de rotina.");
-            e.printStackTrace();
-        }
+    public RoutineService(UserRepository userRepository, TaskRepository taskRepository, EventRepository eventRepository) {
+        this.userRepository = userRepository;
+        this.taskRepository =  taskRepository;
+        this.eventRepository = eventRepository;
     }
 
     public Long getChatId() {
-        return config.getChatId();
+        return userRepository.findAll().stream()
+                .findFirst()
+                .map(UserModel::getChatId)
+                .orElse(null);
     }
 
-    public synchronized void setChatId(Long chatId) {
-        if (config.getChatId() == null || !config.getChatId().equals(chatId)) {
-            config.setChatId(chatId);
-            saveToFile();
-        }
+    @Transactional
+    public synchronized void addWeeklyTask(long chatId, String time, String description, String day) {
+
+        UserModel user = userRepository.findByChatId(chatId)
+                .orElseGet(()->{ // Se não achar, cria um novo usuario na tabela.
+           UserModel newUser = new UserModel();
+           newUser.setChatId(chatId);
+           return userRepository.save(newUser);
+        });
+
+        TaskModel task = new TaskModel(time,description,day);
+        task.setUser(user);
+
+        taskRepository.save(task);
+
     }
 
-    public synchronized void addWeeklyTask(String dayOfWeek, String time, String description) {
-        String day = dayOfWeek.toUpperCase();
-        config.getWeeklyRoutine().putIfAbsent(day, new ArrayList<>());
-        config.getWeeklyRoutine().get(day).add(new TaskModel(time, description));
-        saveToFile();
+    @Transactional
+    public synchronized boolean removeWeeklyTask(long index) {
+        TaskModel task = taskRepository.findById(index).orElseGet(()->{
+            return null;
+        });
+
+        if (task == null) return false;
+
+        taskRepository.delete(task);
+        return true;
     }
 
-    public synchronized boolean removeWeeklyTask(String dayOfWeek, int index) {
-        String day = dayOfWeek.toUpperCase();
-        List<TaskModel> taskModels = config.getWeeklyRoutine().get(day);
-        if (taskModels != null && index >= 0 && index < taskModels.size()) {
-            taskModels.remove(index);
-            saveToFile();
-            return true;
-        }
-        return false;
+    @Transactional
+    public synchronized void addEvent(long chatId, String date, String time, String description) {
+        UserModel user = userRepository.findByChatId(chatId).orElseGet(()->{
+           UserModel newUser = new UserModel();
+           newUser.setChatId(chatId);
+           return userRepository.save(newUser);
+        });
+
+        EventModel event = new EventModel(date, time, description);
+        event.setUser(user);
+        eventRepository.save(event);
     }
 
-    public synchronized void addSpecificTask(String date, String time, String description) {
-        config.getSpecificTasks().add(new EventModel(date, time, description));
-        saveToFile();
+    @Transactional
+    public synchronized boolean removeEvent(long index) {
+        EventModel event = eventRepository.findById(index).orElseGet(()->{
+            return null;
+        });
+
+        if (event == null) return false;
+
+        eventRepository.delete(event);
+        return true;
     }
 
-    public synchronized boolean removeSpecificTask(int index) {
-        List<EventModel> tasks = config.getSpecificTasks();
-        if (index >= 0 && index < tasks.size()) {
-            tasks.remove(index);
-            saveToFile();
-            return true;
-        }
-        return false;
+    @Transactional
+    public List<TaskModel> getTasksForDate(LocalDate date, long chatId) {
+        String day = date.getDayOfWeek().name();
+        return taskRepository.findByUserChatIdAndDayOfWeek(chatId, day);
     }
 
-    public List<TaskModel> getTasksForDate(LocalDate date) {
-        List<TaskModel> dailyTaskModels = new ArrayList<>();
-
-        // 1. Pega rotina semanal para o dia da semana correspondente (ex: MONDAY)
-        String dayOfWeekName = date.getDayOfWeek().name();
-        List<TaskModel> weekly = config.getWeeklyRoutine().get(dayOfWeekName);
-        if (weekly != null) {
-            dailyTaskModels.addAll(weekly);
-        }
-
-        // 2. Pega tarefas específicas para esta data (yyyy-MM-dd)
-        String dateStr = date.toString();
-        for (EventModel st : config.getSpecificTasks()) {
-            if (st.getDate().equals(dateStr)) {
-                dailyTaskModels.add(new TaskModel(st.getTime(), st.getDescription()));
-            }
-        }
-
-        // 3. Ordena as tarefas pelo horário chronologicamente
-        dailyTaskModels.sort(Comparator.comparing(TaskModel::getTime));
-
-        return dailyTaskModels;
+    @Transactional
+    public List<TaskModel> getTasksById(long chatId) {
+        UserModel user = userRepository.findByChatId(chatId).orElseGet(()->{
+            UserModel newUser = new UserModel();
+            newUser.setChatId(chatId);
+            return userRepository.save(newUser);
+        });
+        return taskRepository.findByUser(user);
     }
 
-    public RoutineConfig getConfig() {
-        return config;
+    @Transactional
+    public List<EventModel> getEventsForDate(LocalDate date, long chatId) {
+        return eventRepository.findByUserChatIdAndDate(chatId, date.toString());
+    }
+
+    @Transactional
+    public List<ScheduledItem> getRoutine(long chatId) {
+        List<ScheduledItem> routine = new ArrayList<>();
+
+        routine.addAll(getEventsById(chatId));
+        routine.addAll(getTasksById(chatId));
+
+        routine.sort(Comparator.comparing(ScheduledItem::getTime));
+        return routine;
+    }
+
+    @Transactional
+    public List<ScheduledItem> getRoutineByDay(LocalDate date, long chatId) {
+        List<ScheduledItem> routine = new ArrayList<>();
+
+        routine.addAll(getEventsForDate(date, chatId));
+        routine.addAll(getTasksForDate(date, chatId));
+
+        routine.sort(Comparator.comparing(ScheduledItem::getTime));
+        return routine;
+    }
+
+    @Transactional
+    public UserModel getUserByChatId(long chatId) {
+        return userRepository.findByChatId(chatId).orElse(null);
+    }
+
+    public List<EventModel> getEventsById(long chatId) {
+        UserModel user = userRepository.findByChatId(chatId).orElseGet(()->{
+            UserModel newUser = new UserModel();
+            newUser.setChatId(chatId);
+            return userRepository.save(newUser);
+        });
+        return eventRepository.findByUser(user);
     }
 }

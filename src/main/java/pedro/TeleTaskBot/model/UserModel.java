@@ -9,8 +9,15 @@ public class UserModel {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    private String nome;
-    private String chatId;
+    private long chatId;
+
+    public List<TaskModel> getTaskModelList() {
+        return taskModelList;
+    }
+
+    public List<EventModel> getEventModelList() {
+        return eventModelList;
+    }
 
     @OneToMany(mappedBy = "user")
     private List<TaskModel> taskModelList;
@@ -20,33 +27,20 @@ public class UserModel {
 
     public UserModel () {}
 
-    public UserModel (Long id, String nome, String chatId) {
+    public UserModel (Long id, String nome, long chatId) {
         this.id = id;
-        this.nome = nome;
         this.chatId = chatId;
     }
 
-    public Long getId() {
+    public long getId() {
         return id;
     }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
-
-    public String getNome() {
-        return nome;
-    }
-
-    public void setNome(String nome) {
-        this.nome = nome;
-    }
-
-    public String getChatId() {
+    public long getChatId() {
         return chatId;
     }
 
-    public void setChatId(String chatId) {
+    public void setChatId(long chatId) {
         this.chatId = chatId;
     }
 }
