@@ -62,4 +62,9 @@ public class EventModel implements ScheduledItem {
     public String toString() {
         return "[" + time + "] - " + description;
     }
+
+    public Long getId() {
+        return id;
+    }
+
 }

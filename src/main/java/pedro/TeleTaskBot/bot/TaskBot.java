@@ -11,6 +11,7 @@ import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
+import pedro.TeleTaskBot.model.EventModel;
 import pedro.TeleTaskBot.model.ScheduledItem;
 import pedro.TeleTaskBot.model.TaskModel;
 import pedro.TeleTaskBot.service.RoutineService;
@@ -60,8 +61,8 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
                 case "/agenda", "/schedule" -> sendSpecificTasks(chatId);
                 case "/addrotina" -> handleAddRotina(chatId, parts);
                 case "/addagenda" -> handleAddAgenda(chatId, parts);
-                case "/delrotina" -> handleDelRotina(chatId, messageText);
-                case "/delagenda" -> handleDelAgenda(chatId, messageText);
+                case "/delrotina" -> handleDelRotina(parts);
+                case "/delagenda" -> handleDelAgenda(parts);
                 default -> sendText(chatId, "Comando não reconhecido. Digite /ajuda para ver os comandos disponíveis.");
             }
         }
@@ -70,14 +71,13 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
     public void sendMorningReport() {
         java.time.ZonedDateTime now = java.time.ZonedDateTime.now(java.time.ZoneId.of("America/Sao_Paulo"));
         int hour = now.getHour();
+        int min = now.getMinute();
 
         System.out.println("Ping recebido do UptimeRobot às " + now + " (Hora: " + hour + ")");
 
-        //if (hour == 7) {
-        LocalDate today = now.toLocalDate();
-        String todayStr = today.toString(); // yyyy-MM-dd
+        if (hour == 7 && min < 15) {
+            LocalDate today = now.toLocalDate();
 
-        if (!checkMorningReport(todayStr)) {
             Long chatId = routineService.getChatId();
             if (chatId != null) {
                 String report = getDailyReportMessage(today, chatId);
@@ -86,16 +86,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
                 //routineService.getConfig().setLastReportSentDate(todayStr);
                 System.out.println("Relatório diário enviado com sucesso para o chatId: " + chatId);
             }
-        } else {
-            System.out.println("Relatório de hoje já foi enviado anteriormente.");
         }
-        //}
-    }
-
-    public boolean checkMorningReport(String today) {
-        //String lastSent = routineService.getConfig().getLastReportSentDate();
-        //return lastSent == null || !lastSent.equals(today);
-        return false;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -112,7 +103,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
     }
 
     private void handleAddRotina(long chatId, String[] parts) {
-        if(parts.length < 4) {
+        if (parts.length < 4) {
             sendText(chatId, "⚠️ Uso incorreto. Exemplo: /addrotina segunda 15:00 Dentista");
             return;
         }
@@ -147,12 +138,30 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
         sendText(chatId, "✅ Tarefa agendada para o dia " + date + "!");
     }
 
-    private void handleDelRotina(long chatId, String messageText) {
-//
+    private void handleDelRotina(String[] parts) {
+        long chatId = routineService.getChatId();
+        if (parts.length < 2) {
+            sendText(chatId,"Formato inválido. (ex: `/delrotina 0`)");
+            return;
+        }
+
+        long id = Long.parseLong(parts[1]);
+        routineService.removeWeeklyTask(id);
+        sendText(chatId, id + " removido com sucesso!");
+        sendWeeklyRoutine(routineService.getChatId());
     }
 
-    private void handleDelAgenda(long chatId, String messageText) {
-//
+    private void handleDelAgenda(String[] parts) {
+        long chatId = routineService.getChatId();
+        if (parts.length < 2) {
+            sendText(chatId,"Formato inválido. (ex: `/delagenda 0`)");
+            return;
+        }
+
+        long id = Long.parseLong(parts[1]);
+        routineService.removeEvent(id);
+        sendText(chatId, id + " removido com sucesso!");
+        sendSpecificTasks(routineService.getChatId());
     }
 
     private void sendWeeklyRoutine(long chatId) {
@@ -168,8 +177,8 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
 
         for (String day : days) {
             List<TaskModel> dayTasks = new ArrayList<>();
-            for(TaskModel task : allTasks) {
-                if(task.getDayOfWeek() != null && task.getDayOfWeek().equalsIgnoreCase(day)) {
+            for (TaskModel task : allTasks) {
+                if (task.getDayOfWeek() != null && task.getDayOfWeek().equalsIgnoreCase(day)) {
                     dayTasks.add(task);
                 }
             }
@@ -186,7 +195,20 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
     }
 
     private void sendSpecificTasks(long chatId) {
-//
+        List<EventModel> allEvents = routineService.getEventsById(chatId);
+
+        if (allEvents.isEmpty()) {
+            sendText(chatId, "Sua agenda está vazia.");
+            return;
+        }
+
+        StringBuilder sb = new StringBuilder("📅 <b>Sua Agenda:</b>\n\n");
+
+        for (EventModel event : allEvents) {
+            sb.append("<code>").append(event.getId()).append(".</code>").append("<b> ").append(event.getDate()).append(" - ").append(event.getTime()).append(" - ").append(event.getDescription()).append(".</b>\n");
+        }
+
+        sendHTML(chatId, sb.toString());
     }
 
     private String getDailyReportMessage(LocalDate date, long chatId) {
@@ -221,7 +243,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
                 /addagenda &lt;AAAA-MM-DD&gt; &lt;HH:MM&gt; &lt;tarefa&gt; - Agenda em data específica (ex: `/addagenda 2026-07-12 15:00 Dentista`)
                 
                 ❌ <b>Remover:</b>
-                /delrotina &lt;dia&gt; &lt;índice&gt; - Remove tarefa da rotina semanal (ex: `/delrotina segunda 0`)
+                /delrotina &lt;índice&gt; - Remove tarefa da rotina semanal (ex: `/delrotina 0`)
                 /delagenda &lt;índice&gt; - Remove tarefa agendada específica (ex: `/delagenda 0`)
                 
                 💡 <i>O bot salvará seu Chat ID na primeira interação e enviará sua rotina automaticamente todos os dias às 07:00 AM!</i>""";

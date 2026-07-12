@@ -19,7 +19,6 @@ import java.util.List;
 
 @Service
 public class RoutineService {
-    // private RoutineConfig config;
 
     private final UserRepository userRepository;
     private final TaskRepository taskRepository;
@@ -36,13 +35,6 @@ public class RoutineService {
                 .findFirst()
                 .map(UserModel::getChatId)
                 .orElse(null);
-    }
-
-
-    public synchronized void setChatId(Long chatId) {
-//        if (config.getChatId() == null || !config.getChatId().equals(chatId)) {
-//            config.setChatId(chatId);
-//        }
     }
 
     @Transactional
