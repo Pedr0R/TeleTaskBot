@@ -8,5 +8,5 @@ import java.util.List;
 
 @Repository
 public interface TaskRepository extends JpaRepository<TaskModel, Long> {
-    List<TaskModel> findByDayOfWeek(long chatId, String dayOfWeek);
+    List<TaskModel> findByUserChatIdAndDayOfWeek(long chatId, String dayOfWeek);
 }

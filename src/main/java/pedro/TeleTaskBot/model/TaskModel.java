@@ -30,9 +30,10 @@ public class TaskModel implements ScheduledItem {
     public TaskModel() {
     }
 
-    public TaskModel(String time, String description) {
+    public TaskModel(String time, String description, String day) {
         this.time = time;
         this.description = description;
+        this.dayOfWeek = day;
     }
 
     public String getTime() {

@@ -8,5 +8,5 @@ import java.util.List;
 
 @Repository
 public interface EventRepository extends JpaRepository<EventModel, Long> {
-    List<EventModel> findByDate(long chatId, String date);
+    List<EventModel> findByUserChatIdAndDate(long chatId, String date);
 }

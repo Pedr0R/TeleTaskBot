@@ -46,7 +46,6 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
 
     @Override
     public void consume(Update update) {
-        this.sendMorningReport();
         if (update.hasMessage() && update.getMessage().hasText()) {
             String messageText = update.getMessage().getText().trim();
             long chatId = update.getMessage().getChatId();
@@ -114,7 +113,19 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
     }
 
     private void handleAddRotina(long chatId, String[] parts) {
-//
+        if(parts.length < 4) {
+            sendText(chatId, "⚠️ Uso incorreto. Exemplo: /addrotina segunda 15:00 Dentista");
+            return;
+        }
+        String day = parts[1];
+        String time = parts[2];
+        if (!time.matches("^([01]\\d|2[0-3]):[0-5]\\d$")) {
+            sendText(chatId, "⚠️ Formato de hora inválido! Use HH:mm (ex: 15:00).");
+            return;
+        }
+        String description = parts[3];
+        System.out.println(description);
+        routineService.addWeeklyTask(chatId, time, description, translateDayOfWeek(day));
     }
 
     private void handleAddAgenda(long chatId, String[] parts) {
@@ -146,7 +157,7 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
     }
 
     private void sendWeeklyRoutine(long chatId) {
-//
+        
     }
 
     private void sendSpecificTasks(long chatId) {

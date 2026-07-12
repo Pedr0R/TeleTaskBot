@@ -52,7 +52,7 @@ public class RoutineService {
     }
 
     @Transactional
-    public synchronized void addWeeklyTask(long chatId, String time, String description) {
+    public synchronized void addWeeklyTask(long chatId, String time, String description, String day) {
 
         UserModel user = userRepository.findByChatId(chatId)
                 .orElseGet(()->{ // Se não achar, cria um novo usuario na tabela.
@@ -61,7 +61,7 @@ public class RoutineService {
            return userRepository.save(newUser);
         });
 
-        TaskModel task = new TaskModel(time,description);
+        TaskModel task = new TaskModel(time,description,day);
         task.setUser(user);
 
         taskRepository.save(task);
@@ -107,51 +107,24 @@ public class RoutineService {
 
     @Transactional
     public List<TaskModel> getTasksForDate(LocalDate date, long chatId) {
-        UserModel user = userRepository.findByChatId(chatId).orElseGet(()->{
-            UserModel newUser = new UserModel();
-            newUser.setChatId(chatId);
-            return userRepository.save(newUser);
-        });
-
-        String day = date.getDayOfWeek().toString();
-        List<TaskModel> tasks = taskRepository.findByDayOfWeek(chatId, day);
-
-        return tasks;
+        String day = date.getDayOfWeek().name();
+        return taskRepository.findByUserChatIdAndDayOfWeek(chatId, day);
     }
 
     @Transactional
     public List<EventModel> getEventsForDate(LocalDate date, long chatId) {
-        UserModel user = userRepository.findByChatId(chatId).orElseGet(() -> {
-            UserModel newUser = new UserModel();
-            newUser.setChatId(chatId);
-            return userRepository.save(newUser);
-        });
-
-        List<EventModel> events = eventRepository.findByDate(chatId, date.toString());
-        return user.getEventModelList();
+        return eventRepository.findByUserChatIdAndDate(chatId, date.toString());
     }
 
+    @Transactional
     public List<ScheduledItem> getRoutineByDay(LocalDate date, long chatId) {
-         List<ScheduledItem> routine = new ArrayList<>();
+        List<ScheduledItem> routine = new ArrayList<>();
 
-         for(EventModel event : getEventsForDate(date, chatId)) {
-             if(event.getDate() != null && event.getDate().equals(date.toString())) {
-             routine.add(event);
-             }
-         }
+        routine.addAll(getEventsForDate(date, chatId));
+        routine.addAll(getTasksForDate(date, chatId));
 
-         for(TaskModel task : getTasksForDate(date, chatId)) {
-            if(task.getDayOfWeek() != null && task.getDayOfWeek().equals(date.getDayOfWeek())){
-                routine.add(task);
-            }
-         }
-
-         routine.sort(Comparator.comparing(ScheduledItem::getTime));
-
-         return routine;
+        routine.sort(Comparator.comparing(ScheduledItem::getTime));
+        return routine;
     }
 
-//    public RoutineConfig getConfig() {
-//        return config;
-//    }
 }
