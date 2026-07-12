@@ -1,12 +1,8 @@
 package pedro.TeleTaskBot.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
 import jakarta.transaction.Transactional;
-import jdk.jfr.Event;
 import org.springframework.stereotype.Service;
 
-import jakarta.annotation.PostConstruct;
 import pedro.TeleTaskBot.config.RoutineConfig;
 import pedro.TeleTaskBot.model.EventModel;
 import pedro.TeleTaskBot.model.ScheduledItem;
@@ -16,8 +12,6 @@ import pedro.TeleTaskBot.repository.EventRepository;
 import pedro.TeleTaskBot.repository.TaskRepository;
 import pedro.TeleTaskBot.repository.UserRepository;
 
-import java.io.File;
-import java.io.IOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -25,7 +19,7 @@ import java.util.List;
 
 @Service
 public class RoutineService {
-    private RoutineConfig config;
+    // private RoutineConfig config;
 
     private final UserRepository userRepository;
     private final TaskRepository taskRepository;
@@ -46,9 +40,9 @@ public class RoutineService {
 
 
     public synchronized void setChatId(Long chatId) {
-        if (config.getChatId() == null || !config.getChatId().equals(chatId)) {
-            config.setChatId(chatId);
-        }
+//        if (config.getChatId() == null || !config.getChatId().equals(chatId)) {
+//            config.setChatId(chatId);
+//        }
     }
 
     @Transactional
@@ -112,8 +106,29 @@ public class RoutineService {
     }
 
     @Transactional
+    public List<TaskModel> getTasksById(long chatId) {
+        UserModel user = userRepository.findByChatId(chatId).orElseGet(()->{
+            UserModel newUser = new UserModel();
+            newUser.setChatId(chatId);
+            return userRepository.save(newUser);
+        });
+        return taskRepository.findByUser(user);
+    }
+
+    @Transactional
     public List<EventModel> getEventsForDate(LocalDate date, long chatId) {
         return eventRepository.findByUserChatIdAndDate(chatId, date.toString());
+    }
+
+    @Transactional
+    public List<ScheduledItem> getRoutine(long chatId) {
+        List<ScheduledItem> routine = new ArrayList<>();
+
+        routine.addAll(getEventsById(chatId));
+        routine.addAll(getTasksById(chatId));
+
+        routine.sort(Comparator.comparing(ScheduledItem::getTime));
+        return routine;
     }
 
     @Transactional
@@ -127,4 +142,17 @@ public class RoutineService {
         return routine;
     }
 
+    @Transactional
+    public UserModel getUserByChatId(long chatId) {
+        return userRepository.findByChatId(chatId).orElse(null);
+    }
+
+    public List<EventModel> getEventsById(long chatId) {
+        UserModel user = userRepository.findByChatId(chatId).orElseGet(()->{
+            UserModel newUser = new UserModel();
+            newUser.setChatId(chatId);
+            return userRepository.save(newUser);
+        });
+        return eventRepository.findByUser(user);
+    }
 }

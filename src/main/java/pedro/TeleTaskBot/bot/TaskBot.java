@@ -11,14 +11,13 @@ import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
-import pedro.TeleTaskBot.config.RoutineConfig;
-import pedro.TeleTaskBot.model.EventModel;
 import pedro.TeleTaskBot.model.ScheduledItem;
 import pedro.TeleTaskBot.model.TaskModel;
 import pedro.TeleTaskBot.service.RoutineService;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 
 @Component
@@ -157,7 +156,33 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
     }
 
     private void sendWeeklyRoutine(long chatId) {
-        
+        List<TaskModel> allTasks = routineService.getTasksById(chatId);
+
+        if (allTasks.isEmpty()) {
+            sendText(chatId, "Sua rotina semanal está vazia.");
+            return;
+        }
+
+        StringBuilder sb = new StringBuilder("📅 <b>Sua Rotina Semanal:</b>\n\n");
+        String[] days = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"};
+
+        for (String day : days) {
+            List<TaskModel> dayTasks = new ArrayList<>();
+            for(TaskModel task : allTasks) {
+                if(task.getDayOfWeek() != null && task.getDayOfWeek().equalsIgnoreCase(day)) {
+                    dayTasks.add(task);
+                }
+            }
+            if (!dayTasks.isEmpty()) {
+                sb.append("<b>").append(translateDayToPt(day)).append(":</b>\n");
+                for (TaskModel task : dayTasks) {
+                    sb.append("  <code>").append(task.getId()).append("</code>. [")
+                            .append(task.getTime()).append("] - ").append(task.getDescription()).append("\n");
+                }
+                sb.append("\n");
+            }
+        }
+        sendHTML(chatId, sb.toString());
     }
 
     private void sendSpecificTasks(long chatId) {
