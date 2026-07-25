@@ -8,7 +8,6 @@ target/
 **/application-local.properties
 .env
 
-
 ### STS ###
 .apt_generated
 .classpath
