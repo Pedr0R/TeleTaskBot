@@ -1,5 +1,6 @@
 package pedro.TeleTaskBot.bot;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -26,11 +27,11 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
 
     private final TelegramClient telegramClient;
     private final RoutineService routineService;
+    private final String botToken;
 
-    private final String botToken = "8839190919:AAH-iTMoLXGGyxKQUuJyCx4Xwa6sZVTifr8";
-
-    public TaskBot(RoutineService routineService) {
+    public TaskBot(RoutineService routineService, @Value("${telegram.bot.token}") String botToken) {
         this.routineService = routineService;
+        this.botToken = botToken;
         this.telegramClient = new OkHttpTelegramClient(botToken);
     }
 
