@@ -4,9 +4,9 @@ server.port=${PORT:8080}
 # =====================================================================
 # Configurações de Conexão com o PostgreSQL Local
 # =====================================================================
-spring.datasource.url=jdbc:postgresql://localhost:5432/SUA_BASE_DE_DADOS
-spring.datasource.username=seu_usuario
-spring.datasource.password=sua_senha
+spring.datasource.url=${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/teletaskbot_db}
+spring.datasource.username=${POSTGRES_USER:postgres}
+spring.datasource.password=${POSTGRES_PASSWORD:1234}
 spring.datasource.driverClassName=org.postgresql.Driver
 
 # Configurações do Hibernate / Spring Data JPA

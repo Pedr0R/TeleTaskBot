@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+  # Serviço do Banco de Dados PostgreSQL no Docker
+  db:
+    image: postgres:15-alpine
+    container_name: teletaskbot-db
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-teletaskbot_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-1234}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432" # Expõe a porta 5432 para que você possa conectar do seu host local (ex: via DBeaver ou app local)
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-teletaskbot_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Serviço da Aplicação Spring Boot
+  app:
+    build: .
+    container_name: teletaskbot-app
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy # Garante que a aplicação só inicie após o banco estar pronto para conexões
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      # Sobrescreve as propriedades do Spring usando a URL interna do Docker Compose
+      spring.datasource.url: jdbc:postgresql://db:5432/${POSTGRES_DB:-teletaskbot_db}
+      spring.datasource.username: ${POSTGRES_USER:-postgres}
+      spring.datasource.password: ${POSTGRES_PASSWORD:-1234}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      SPRING_PROFILES_ACTIVE: prod # Define perfil prod para rodar dentro do container
+
+volumes:
+  postgres_data:
