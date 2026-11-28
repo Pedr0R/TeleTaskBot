@@ -2,7 +2,7 @@
 
 TeleTaskBot é um bot de Telegram para gerenciamento de rotinas semanais, compromissos com data definida e acompanhamento de produtividade. A aplicação roda localmente com Java 21, Spring Boot e SQLite, sem depender de Docker, PostgreSQL ou hospedagem externa.
 
-O projeto está em evolução para uma arquitetura local unificada. O backend gerencia as tarefas e o histórico de execução no SQLite, enquanto um Agente de Produtividade dedicado lê esse banco e responde pedidos em linguagem natural pelo Telegram.
+O projeto está em evolução para uma arquitetura local unificada. O backend concentra todo o acesso ao SQLite, enquanto um Agente de Produtividade dedicado consulta o backend via API local para responder pedidos em linguagem natural pelo Telegram.
 
 ## Arquitetura
 
@@ -13,17 +13,16 @@ flowchart LR
     Telegram["Telegram"] <--> Backend["Backend local Spring Boot"]
     Backend -->|Leitura e escrita| SQLite["SQLite em modo WAL"]
     Backend <-->|CLI assíncrono| Agent["Agente de Produtividade"]
-    Agent -->|Somente leitura| SQLite
-    Agent -->|API local autenticada| Backend
+    Agent -->|Consultas e alterações via API local| Backend
     Agent <-->|Regras e memória| Brain["Pasta do cérebro"]
 ```
 
 Os componentes seguem cinco regras de desenho:
 
-- O backend em Spring Boot conecta ao Telegram por Long Polling e é o único processo com permissão de escrita em `teletaskbot.db`.
-- O SQLite roda em modo WAL com `busy_timeout` de 5000 milissegundos e pool HikariCP de tamanho 1 para evitar erros de bloqueio em leituras concorrentes.
+- O backend em Spring Boot conecta ao Telegram por Long Polling e é o único processo que acessa `teletaskbot.db`.
+- O SQLite roda em modo WAL com `busy_timeout` de 5000 milissegundos e pool HikariCP de tamanho 1 para evitar erros de bloqueio.
 - O Agente de Produtividade roda pela CLI `agy.exe` do Google Antigravity em uma sessão dedicada, com regras e arquivos Markdown de memória salvos na pasta do cérebro.
-- O agente lê o banco SQLite diretamente em modo somente leitura e envia alterações de tarefas apenas para endpoints internos em `127.0.0.1` protegidos por `X-Local-Agent-Token` e `Idempotency-Key`.
+- O agente não acessa o banco SQLite diretamente. Toda leitura ou alteração de tarefas e histórico passa pelos endpoints internos do backend em `127.0.0.1`, protegidos por `X-Local-Agent-Token` e `Idempotency-Key`.
 - Comandos com barra executam no backend em milissegundos, enquanto mensagens em texto livre seguem de forma assíncrona para o agente.
 
 ## Stack
@@ -90,7 +89,7 @@ O desenvolvimento está dividido em 9 etapas rastreadas nas issues do repositór
 | 3/9 | #6 | Em aberto | Histórico de eventos em `task_event_history`, comandos `/done`, `/skip` e `/historico`, e relatório matinal agendado no Spring com catch-up idempotente. |
 | 4/9 | #7 | Em aberto | Pasta do cérebro do Agente de Produtividade com `INSTRUCTIONS.md`, arquivos Markdown de memória e propriedades `agent.*`. |
 | 5/9 | #8 | Em aberto | Ponte assíncrona entre o backend e `agy.exe` com timeout, lock de sessão e roteamento híbrido entre comandos e texto livre. |
-| 6/9 | #9 | Em aberto | API interna em `127.0.0.1` sob `/api/internal/...` com autenticação por `X-Local-Agent-Token` e deduplicação por `Idempotency-Key`. |
+| 6/9 | #9 | Em aberto | API interna em `127.0.0.1` sob `/api/internal/...` para o agente consultar e alterar dados com autenticação por `X-Local-Agent-Token` e deduplicação por `Idempotency-Key`. |
 | 7/9 | #10 | Em aberto | Monitoramento somente leitura de sessões do Antigravity com `/agentes` e `/detalhes`, além de botões inline no Telegram. |
 | 8/9 | #11 | Em aberto | Sistema híbrido de jobs com lembretes determinísticos no backend, prompts agendados no agente e gerenciamento por `/jobs`. |
 | 9/9 | #12 | Em aberto | Inicialização automática no Windows, backup diário do SQLite com `VACUUM INTO` e rotação de sessão pelo comando `/resetagente`. |
