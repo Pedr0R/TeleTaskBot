@@ -2,18 +2,15 @@ spring.application.name=TeleTaskBot
 server.port=${PORT:8080}
 
 # =====================================================================
-# Configurações de Conexão com o PostgreSQL Local
+# Configurações de Conexão com o SQLite Local (modo WAL)
 # =====================================================================
-spring.datasource.url=${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/teletaskbot_db}
-spring.datasource.username=${POSTGRES_USER:postgres}
-spring.datasource.password=${POSTGRES_PASSWORD:1234}
-spring.datasource.driverClassName=org.postgresql.Driver
+spring.datasource.url=${SQLITE_DATASOURCE_URL:jdbc:sqlite:teletaskbot.db?journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL&foreign_keys=ON}
+spring.datasource.driver-class-name=org.sqlite.JDBC
+spring.datasource.hikari.maximum-pool-size=1
 
 # Configurações do Hibernate / Spring Data JPA
-spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect
-# 'update' cria/altera as tabelas no banco automaticamente de acordo com as classes @Entity
+spring.jpa.database-platform=org.hibernate.community.dialect.SQLiteDialect
 spring.jpa.hibernate.ddl-auto=update
-# Exibe no console as queries SQL executadas (bom para debugar localmente)
 spring.jpa.show-sql=true
 spring.jpa.properties.hibernate.format_sql=true
 

@@ -3,7 +3,6 @@ package pedro.TeleTaskBot.service;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
-import pedro.TeleTaskBot.config.RoutineConfig;
 import pedro.TeleTaskBot.model.EventModel;
 import pedro.TeleTaskBot.model.ScheduledItem;
 import pedro.TeleTaskBot.model.TaskModel;
