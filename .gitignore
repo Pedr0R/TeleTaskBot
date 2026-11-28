@@ -35,3 +35,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# SQLite local database files
+*.db
+*.db-wal
+*.db-shm
