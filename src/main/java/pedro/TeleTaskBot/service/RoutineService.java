@@ -2,7 +2,6 @@ package pedro.TeleTaskBot.service;
 
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
-
 import pedro.TeleTaskBot.model.EventModel;
 import pedro.TeleTaskBot.model.ScheduledItem;
 import pedro.TeleTaskBot.model.TaskModel;
@@ -15,6 +14,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class RoutineService {
@@ -25,53 +25,36 @@ public class RoutineService {
 
     public RoutineService(UserRepository userRepository, TaskRepository taskRepository, EventRepository eventRepository) {
         this.userRepository = userRepository;
-        this.taskRepository =  taskRepository;
+        this.taskRepository = taskRepository;
         this.eventRepository = eventRepository;
-    }
-
-    public Long getChatId() {
-        return userRepository.findAll().stream()
-                .findFirst()
-                .map(UserModel::getChatId)
-                .orElse(null);
     }
 
     @Transactional
     public synchronized void addWeeklyTask(long chatId, String time, String description, String day) {
-
         UserModel user = userRepository.findByChatId(chatId)
-                .orElseGet(()->{ // Se não achar, cria um novo usuario na tabela.
-           UserModel newUser = new UserModel();
-           newUser.setChatId(chatId);
-           return userRepository.save(newUser);
-        });
+                .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado para o chatId: " + chatId));
 
-        TaskModel task = new TaskModel(time,description,day);
+        TaskModel task = new TaskModel(time, description, day);
         task.setUser(user);
 
         taskRepository.save(task);
-
     }
 
     @Transactional
-    public synchronized boolean removeWeeklyTask(long index) {
-        TaskModel task = taskRepository.findById(index).orElseGet(()->{
-            return null;
-        });
+    public synchronized boolean removeWeeklyTask(long chatId, long taskId) {
+        Optional<TaskModel> taskOpt = taskRepository.findByIdAndUserChatId(taskId, chatId);
+        if (taskOpt.isEmpty()) {
+            return false;
+        }
 
-        if (task == null) return false;
-
-        taskRepository.delete(task);
+        taskRepository.delete(taskOpt.get());
         return true;
     }
 
     @Transactional
     public synchronized void addEvent(long chatId, String date, String time, String description) {
-        UserModel user = userRepository.findByChatId(chatId).orElseGet(()->{
-           UserModel newUser = new UserModel();
-           newUser.setChatId(chatId);
-           return userRepository.save(newUser);
-        });
+        UserModel user = userRepository.findByChatId(chatId)
+                .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado para o chatId: " + chatId));
 
         EventModel event = new EventModel(date, time, description);
         event.setUser(user);
@@ -79,14 +62,13 @@ public class RoutineService {
     }
 
     @Transactional
-    public synchronized boolean removeEvent(long index) {
-        EventModel event = eventRepository.findById(index).orElseGet(()->{
-            return null;
-        });
+    public synchronized boolean removeEvent(long chatId, long eventId) {
+        Optional<EventModel> eventOpt = eventRepository.findByIdAndUserChatId(eventId, chatId);
+        if (eventOpt.isEmpty()) {
+            return false;
+        }
 
-        if (event == null) return false;
-
-        eventRepository.delete(event);
+        eventRepository.delete(eventOpt.get());
         return true;
     }
 
@@ -98,12 +80,9 @@ public class RoutineService {
 
     @Transactional
     public List<TaskModel> getTasksById(long chatId) {
-        UserModel user = userRepository.findByChatId(chatId).orElseGet(()->{
-            UserModel newUser = new UserModel();
-            newUser.setChatId(chatId);
-            return userRepository.save(newUser);
-        });
-        return taskRepository.findByUser(user);
+        return userRepository.findByChatId(chatId)
+                .map(taskRepository::findByUser)
+                .orElse(List.of());
     }
 
     @Transactional
@@ -138,12 +117,10 @@ public class RoutineService {
         return userRepository.findByChatId(chatId).orElse(null);
     }
 
+    @Transactional
     public List<EventModel> getEventsById(long chatId) {
-        UserModel user = userRepository.findByChatId(chatId).orElseGet(()->{
-            UserModel newUser = new UserModel();
-            newUser.setChatId(chatId);
-            return userRepository.save(newUser);
-        });
-        return eventRepository.findByUser(user);
+        return userRepository.findByChatId(chatId)
+                .map(eventRepository::findByUser)
+                .orElse(List.of());
     }
 }

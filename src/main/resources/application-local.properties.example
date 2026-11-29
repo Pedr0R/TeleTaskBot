@@ -18,3 +18,4 @@ spring.jpa.properties.hibernate.format_sql=true
 # Configurações do Telegram (Local)
 # =====================================================================
 telegram.bot.token=SEU_TOKEN_TELEGRAM_AQUI
+telegram.bot.master-chat-id=SEU_CHAT_ID_MASTER_AQUI
