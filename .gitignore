@@ -40,3 +40,7 @@ build/
 *.db
 *.db-wal
 *.db-shm
+
+# Log files
+*.log
+*.log.*.gz
