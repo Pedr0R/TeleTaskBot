@@ -13,6 +13,10 @@ public class EventModel implements ScheduledItem {
     private String time; // Formato HH:mm
     private String description;
 
+    public UserModel getUser() {
+        return user;
+    }
+
     public void setUser(UserModel user) {
         this.user = user;
     }
