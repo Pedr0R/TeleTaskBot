@@ -13,15 +13,21 @@ import org.telegram.telegrambots.meta.api.objects.chat.Chat;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 import pedro.TeleTaskBot.model.ApprovalStatus;
+import pedro.TeleTaskBot.model.ScheduledItemType;
+import pedro.TeleTaskBot.model.TaskEventAction;
+import pedro.TeleTaskBot.model.TaskEventHistory;
 import pedro.TeleTaskBot.model.UserModel;
 import pedro.TeleTaskBot.model.UserRole;
+import pedro.TeleTaskBot.service.DailyReportService;
 import pedro.TeleTaskBot.service.RoutineService;
+import pedro.TeleTaskBot.service.TaskEventHistoryService;
 import pedro.TeleTaskBot.service.UserAccessService;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -35,13 +41,18 @@ class TaskBotTest {
     @Mock
     private UserAccessService userAccessService;
     @Mock
+    private DailyReportService dailyReportService;
+    @Mock
+    private TaskEventHistoryService taskEventHistoryService;
+    @Mock
     private TelegramClient telegramClient;
 
     private TaskBot taskBot;
 
     @BeforeEach
     void setUp() {
-        taskBot = new TaskBot(routineService, userAccessService, "test-token", telegramClient);
+        taskBot = new TaskBot(routineService, userAccessService, dailyReportService,
+                taskEventHistoryService, "test-token", telegramClient);
     }
 
     private Update buildUpdate(long chatId, String firstName, String username, String text) {
@@ -129,10 +140,8 @@ class TaskBotTest {
         when(userAccessService.checkOrRegisterUser(USER_A_CHAT_ID, "Alice"))
                 .thenReturn(new UserAccessService.AccessCheckResult(normalUser, false, true));
 
-        // 1. ID não numérico (NumberFormatException tratada)
         taskBot.consume(buildUpdate(USER_A_CHAT_ID, "Alice", null, "/delrotina abc"));
 
-        // 2. Tentativa de deletar tarefa que não pertence ao usuário
         when(routineService.removeWeeklyTask(USER_A_CHAT_ID, 99L)).thenReturn(false);
         taskBot.consume(buildUpdate(USER_A_CHAT_ID, "Alice", null, "/delrotina 99"));
 
@@ -153,11 +162,9 @@ class TaskBotTest {
         when(userAccessService.checkOrRegisterUser(USER_A_CHAT_ID, "Alice"))
                 .thenReturn(new UserAccessService.AccessCheckResult(normalUser, false, true));
 
-        // 1. Dia inválido -> não chama routineService.addWeeklyTask
         taskBot.consume(buildUpdate(USER_A_CHAT_ID, "Alice", null, "/addrotina feriado 09:00 Estudar"));
         verify(routineService, never()).addWeeklyTask(anyLong(), any(), any(), any());
 
-        // 2. Dia válido -> chama routineService.addWeeklyTask e envia confirmação
         taskBot.consume(buildUpdate(USER_A_CHAT_ID, "Alice", null, "/addrotina segunda 09:00 Estudar"));
         verify(routineService, times(1)).addWeeklyTask(USER_A_CHAT_ID, "09:00", "Estudar", "MONDAY");
 
@@ -166,5 +173,44 @@ class TaskBotTest {
 
         assertTrue(captor.getAllValues().get(0).getText().contains("Dia da semana inválido"));
         assertTrue(captor.getAllValues().get(1).getText().contains("Tarefa adicionada"));
+    }
+
+    @Test
+    void comandosDoneSkipEHistoricoExigemTipoExplicitoERegistramCorretamente() throws Exception {
+        UserModel normalUser = new UserModel(USER_A_CHAT_ID, "Alice", UserRole.USER, ApprovalStatus.APPROVED);
+        when(userAccessService.checkOrRegisterUser(USER_A_CHAT_ID, "Alice"))
+                .thenReturn(new UserAccessService.AccessCheckResult(normalUser, false, true));
+
+        // 1. /done sem tipo explícito -> orienta uso correto (Opção B)
+        taskBot.consume(buildUpdate(USER_A_CHAT_ID, "Alice", null, "/done 1"));
+
+        // 2. /done rotina 1 -> sucesso
+        when(taskEventHistoryService.markCompleted(USER_A_CHAT_ID, ScheduledItemType.ROUTINE, 1L))
+                .thenReturn(new TaskEventHistoryService.ItemActionResult(
+                        TaskEventHistoryService.ItemActionStatus.RECORDED, "Academia"));
+        taskBot.consume(buildUpdate(USER_A_CHAT_ID, "Alice", null, "/done rotina 1"));
+
+        // 3. /skip agenda 2 chuva forte -> sucesso com motivo
+        when(taskEventHistoryService.markSkipped(USER_A_CHAT_ID, ScheduledItemType.AGENDA, 2L, "chuva forte"))
+                .thenReturn(new TaskEventHistoryService.ItemActionResult(
+                        TaskEventHistoryService.ItemActionStatus.RECORDED, "Dentista"));
+        taskBot.consume(buildUpdate(USER_A_CHAT_ID, "Alice", null, "/skip agenda 2 chuva forte"));
+
+        // 4. /historico 7 -> exibe eventos formatados
+        when(taskEventHistoryService.getRecentHistory(USER_A_CHAT_ID, 7)).thenReturn(List.of(
+                new TaskEventHistory(USER_A_CHAT_ID, ScheduledItemType.ROUTINE, 1L, "Academia",
+                        TaskEventAction.COMPLETED, "2026-11-28T13:00:00Z", null, "k1")
+        ));
+        taskBot.consume(buildUpdate(USER_A_CHAT_ID, "Alice", null, "/historico 7"));
+
+        ArgumentCaptor<SendMessage> captor = ArgumentCaptor.forClass(SendMessage.class);
+        verify(telegramClient, times(4)).execute(captor.capture());
+
+        List<SendMessage> sent = captor.getAllValues();
+        assertTrue(sent.get(0).getText().contains("/done rotina 1"));
+        assertTrue(sent.get(1).getText().contains("Concluído: Academia"));
+        assertTrue(sent.get(2).getText().contains("Pulado: Dentista (Motivo: chuva forte)"));
+        assertTrue(sent.get(3).getText().contains("COMPLETED"));
+        assertTrue(sent.get(3).getText().contains("Academia"));
     }
 }

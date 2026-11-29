@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
@@ -19,15 +20,19 @@ import org.telegram.telegrambots.meta.generics.TelegramClient;
 import pedro.TeleTaskBot.model.ApprovalStatus;
 import pedro.TeleTaskBot.model.EventModel;
 import pedro.TeleTaskBot.model.ScheduledItem;
+import pedro.TeleTaskBot.model.ScheduledItemType;
+import pedro.TeleTaskBot.model.TaskEventHistory;
 import pedro.TeleTaskBot.model.TaskModel;
 import pedro.TeleTaskBot.model.UserModel;
+import pedro.TeleTaskBot.service.DailyReportService;
 import pedro.TeleTaskBot.service.RoutineService;
+import pedro.TeleTaskBot.service.TaskEventHistoryService;
 import pedro.TeleTaskBot.service.UserAccessService;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -35,25 +40,36 @@ import java.util.List;
 public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpdateConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(TaskBot.class);
+    private static final DateTimeFormatter HISTORY_TIME_FORMAT = DateTimeFormatter.ofPattern("dd/MM HH:mm");
+    private static final int MAX_HISTORY_ITEMS_DISPLAY = 30;
 
     private final TelegramClient telegramClient;
     private final RoutineService routineService;
     private final UserAccessService userAccessService;
+    private final DailyReportService dailyReportService;
+    private final TaskEventHistoryService taskEventHistoryService;
     private final String botToken;
 
     @Autowired
     public TaskBot(RoutineService routineService,
                    UserAccessService userAccessService,
+                   DailyReportService dailyReportService,
+                   TaskEventHistoryService taskEventHistoryService,
                    @Value("${telegram.bot.token}") String botToken) {
-        this(routineService, userAccessService, botToken, new OkHttpTelegramClient(botToken));
+        this(routineService, userAccessService, dailyReportService, taskEventHistoryService,
+                botToken, new OkHttpTelegramClient(botToken));
     }
 
     TaskBot(RoutineService routineService,
             UserAccessService userAccessService,
+            DailyReportService dailyReportService,
+            TaskEventHistoryService taskEventHistoryService,
             String botToken,
             TelegramClient telegramClient) {
         this.routineService = routineService;
         this.userAccessService = userAccessService;
+        this.dailyReportService = dailyReportService;
+        this.taskEventHistoryService = taskEventHistoryService;
         this.botToken = botToken;
         this.telegramClient = telegramClient;
     }
@@ -89,13 +105,16 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
 
         switch (command) {
             case "/start", "/help", "/ajuda" -> sendHelp(chatId, access.user().isMaster());
-            case "/hoje", "/today" -> sendHTML(chatId, getDailyReportMessage(LocalDate.now(), chatId));
+            case "/hoje", "/today" -> sendHTML(chatId, getDailyReportMessage(dailyReportService.todayInSaoPaulo(), chatId));
             case "/rotina", "/routine" -> sendWeeklyRoutine(chatId);
             case "/agenda", "/schedule" -> sendSpecificTasks(chatId);
             case "/addrotina" -> handleAddRotina(chatId, parts);
             case "/addagenda" -> handleAddAgenda(chatId, parts);
             case "/delrotina" -> handleDelRotina(chatId, parts);
             case "/delagenda" -> handleDelAgenda(chatId, parts);
+            case "/done" -> handleDone(chatId, parts);
+            case "/skip" -> handleSkip(chatId, parts);
+            case "/historico", "/history" -> handleHistory(chatId, parts);
             case "/usuarios" -> handleListUsers(chatId);
             case "/aprovar" -> handleApproveUser(chatId, parts);
             case "/bloquear" -> handleBlockUser(chatId, parts);
@@ -140,39 +159,142 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
         }
     }
 
-    public void sendMorningReport() {
-        ZonedDateTime now = ZonedDateTime.now(ZoneId.of("America/Sao_Paulo"));
-        int hour = now.getHour();
-        int min = now.getMinute();
-
-        log.info("Ping recebido do UptimeRobot às {} (Hora: {})", now, hour);
-
-        if (hour == 7 && min < 15) {
-            LocalDate today = now.toLocalDate();
-            List<UserModel> approvedUsers = userAccessService.getApprovedUsers();
-            for (UserModel user : approvedUsers) {
-                String report = getDailyReportMessage(today, user.getChatId());
-                sendHTML(user.getChatId(), report);
-                log.info("Relatório diário enviado com sucesso para o chatId: {}", user.getChatId());
-            }
-        }
+    @Scheduled(cron = "0 0 7 * * *", zone = "America/Sao_Paulo")
+    public void sendScheduledMorningReport() {
+        dispatchPendingDailyReports(dailyReportService.todayInSaoPaulo(), "agendamento 07:00");
     }
 
     @EventListener(ApplicationReadyEvent.class)
-    public void sendStartupReport() {
-        log.info("Servidor iniciado. Enviando relatório de hoje automaticamente...");
+    public void runStartupCatchUpReport() {
+        if (!dailyReportService.shouldRunCatchUpNow()) {
+            log.info("Startup antes das 07:00 (America/Sao_Paulo); catch-up do relatório matinal não necessário.");
+            return;
+        }
+        dispatchPendingDailyReports(dailyReportService.todayInSaoPaulo(), "catch-up no startup");
+    }
+
+    private void dispatchPendingDailyReports(LocalDate today, String trigger) {
         List<UserModel> approvedUsers = userAccessService.getApprovedUsers();
         if (approvedUsers.isEmpty()) {
-            log.warn("Não foi possível enviar o relatório de inicialização: nenhum usuário aprovado encontrado.");
+            log.warn("Relatório diário ({}) ignorado: nenhum usuário aprovado encontrado.", trigger);
             return;
         }
 
-        LocalDate today = LocalDate.now();
+        log.info("Executando envio de relatório diário ({}) para {} usuário(s) aprovado(s).", trigger, approvedUsers.size());
         for (UserModel user : approvedUsers) {
-            String report = getDailyReportMessage(today, user.getChatId());
-            sendHTML(user.getChatId(), report);
-            log.info("Relatório de inicialização enviado com sucesso para o chatId: {}", user.getChatId());
+            long chatId = user.getChatId();
+            dailyReportService.sendDailyReportIfPending(
+                    chatId,
+                    today,
+                    () -> sendHTML(chatId, getDailyReportMessage(today, chatId))
+            );
         }
+    }
+
+    private void handleDone(long chatId, String[] parts) {
+        if (parts.length < 3) {
+            sendText(chatId, "⚠️ Uso incorreto. Exemplo: /done rotina 1 ou /done agenda 1");
+            return;
+        }
+
+        ScheduledItemType itemType = parseItemType(parts[1]);
+        if (itemType == null) {
+            sendText(chatId, "⚠️ Tipo inválido! Use 'rotina' ou 'agenda' (ex: /done rotina 1).");
+            return;
+        }
+
+        long itemId;
+        try {
+            itemId = Long.parseLong(parts[2].trim());
+        } catch (NumberFormatException e) {
+            sendText(chatId, "⚠️ ID inválido! Informe um número válido (ex: /done rotina 1).");
+            return;
+        }
+
+        TaskEventHistoryService.ItemActionResult result =
+                taskEventHistoryService.markCompleted(chatId, itemType, itemId);
+
+        switch (result.status()) {
+            case RECORDED -> sendText(chatId, "✅ Concluído: " + result.descriptionSnapshot());
+            case ALREADY_RECORDED -> sendText(chatId, "ℹ️ Esse item já foi marcado como concluído hoje (" + result.descriptionSnapshot() + ").");
+            case NOT_FOUND -> sendText(chatId, "⚠️ Item não encontrado ou você não tem permissão para alterá-lo.");
+        }
+    }
+
+    private void handleSkip(long chatId, String[] parts) {
+        if (parts.length < 3) {
+            sendText(chatId, "⚠️ Uso incorreto. Exemplo: /skip rotina 1 [motivo] ou /skip agenda 1 [motivo]");
+            return;
+        }
+
+        ScheduledItemType itemType = parseItemType(parts[1]);
+        if (itemType == null) {
+            sendText(chatId, "⚠️ Tipo inválido! Use 'rotina' ou 'agenda' (ex: /skip rotina 1 sem tempo).");
+            return;
+        }
+
+        long itemId;
+        try {
+            itemId = Long.parseLong(parts[2].trim());
+        } catch (NumberFormatException e) {
+            sendText(chatId, "⚠️ ID inválido! Informe um número válido (ex: /skip rotina 1).");
+            return;
+        }
+
+        String reason = parts.length >= 4 ? parts[3].trim() : null;
+        TaskEventHistoryService.ItemActionResult result =
+                taskEventHistoryService.markSkipped(chatId, itemType, itemId, reason);
+
+        switch (result.status()) {
+            case RECORDED -> {
+                String suffix = (reason != null && !reason.isBlank()) ? " (Motivo: " + reason + ")" : "";
+                sendText(chatId, "⏭️ Pulado: " + result.descriptionSnapshot() + suffix);
+            }
+            case ALREADY_RECORDED -> sendText(chatId, "ℹ️ Esse item já foi marcado como pulado hoje (" + result.descriptionSnapshot() + ").");
+            case NOT_FOUND -> sendText(chatId, "⚠️ Item não encontrado ou você não tem permissão para alterá-lo.");
+        }
+    }
+
+    private void handleHistory(long chatId, String[] parts) {
+        int days = TaskEventHistoryService.DEFAULT_HISTORY_DAYS;
+        if (parts.length >= 2) {
+            try {
+                days = Integer.parseInt(parts[1].trim());
+                if (days < 1) {
+                    sendText(chatId, "⚠️ Informe um número de dias maior que zero (ex: /historico 7).");
+                    return;
+                }
+            } catch (NumberFormatException e) {
+                sendText(chatId, "⚠️ Quantidade de dias inválida! Exemplo: /historico 7");
+                return;
+            }
+        }
+
+        List<TaskEventHistory> events = taskEventHistoryService.getRecentHistory(chatId, days);
+        if (events.isEmpty()) {
+            sendText(chatId, "📭 Nenhum evento registrado nos últimos " + days + " dia(s).");
+            return;
+        }
+
+        StringBuilder sb = new StringBuilder("📜 <b>Histórico dos últimos ").append(days).append(" dia(s):</b>\n\n");
+        int shown = 0;
+        for (TaskEventHistory event : events) {
+            if (shown >= MAX_HISTORY_ITEMS_DISPLAY) {
+                sb.append("\n<i>... e mais ").append(events.size() - shown).append(" evento(s).</i>");
+                break;
+            }
+            sb.append("• <code>").append(formatOccurredAt(event.getOccurredAt())).append("</code> ")
+                    .append("<b>").append(event.getAction()).append("</b> ")
+                    .append("[").append(event.getItemType()).append(" #").append(event.getItemId()).append("] ")
+                    .append(escapeHtml(event.getDescriptionSnapshot()));
+            if (event.getNotes() != null && !event.getNotes().isBlank()) {
+                sb.append(" — <i>").append(escapeHtml(event.getNotes())).append("</i>");
+            }
+            sb.append("\n");
+            shown++;
+        }
+
+        sendHTML(chatId, sb.toString());
     }
 
     private void handleListUsers(long chatId) {
@@ -420,10 +542,15 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
                 /hoje - Mostra as tarefas programadas para hoje
                 /rotina - Mostra a rotina semanal recorrente
                 /agenda - Mostra as tarefas com data específica
+                /historico [dias] - Mostra o histórico de eventos (padrão: 7 dias)
                 
                 ➕ <b>Adicionar:</b>
                 /addrotina &lt;dia&gt; &lt;HH:MM&gt; &lt;tarefa&gt; - Adiciona tarefa semanal recorrente (ex: <code>/addrotina segunda 08:30 Academia</code>)
                 /addagenda &lt;AAAA-MM-DD&gt; &lt;HH:MM&gt; &lt;tarefa&gt; - Agenda em data específica (ex: <code>/addagenda 2026-07-12 15:00 Dentista</code>)
+                
+                ✅ <b>Acompanhamento:</b>
+                /done &lt;rotina|agenda&gt; &lt;id&gt; - Marca item como concluído hoje (ex: <code>/done rotina 1</code>)
+                /skip &lt;rotina|agenda&gt; &lt;id&gt; [motivo] - Marca item como pulado hoje (ex: <code>/skip rotina 1 chuva</code>)
                 
                 ❌ <b>Remover:</b>
                 /delrotina &lt;id&gt; - Remove tarefa da rotina semanal (ex: <code>/delrotina 1</code>)
@@ -439,23 +566,25 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
                     /bloquear &lt;chatId&gt; - Bloqueia o acesso de um usuário""");
         }
 
-        helpText.append("\n\n💡 <i>Usuários aprovados recebem sua rotina automaticamente todos os dias às 07:00 AM!</i>");
+        helpText.append("\n\n💡 <i>Usuários aprovados recebem sua rotina automaticamente todos os dias às 07:00 AM (com catch-up ao ligar o PC depois das 07h)!</i>");
         sendHTML(chatId, helpText.toString());
     }
 
-    private void sendText(long chatId, String text) {
+    private boolean sendText(long chatId, String text) {
         SendMessage message = SendMessage.builder()
                 .chatId(chatId)
                 .text(text)
                 .build();
         try {
             telegramClient.execute(message);
+            return true;
         } catch (TelegramApiException e) {
             log.error("Erro ao enviar mensagem de texto para chatId={}", chatId, e);
+            return false;
         }
     }
 
-    private void sendHTML(long chatId, String text) {
+    private boolean sendHTML(long chatId, String text) {
         SendMessage message = SendMessage.builder()
                 .chatId(chatId)
                 .text(text)
@@ -463,8 +592,34 @@ public class TaskBot implements SpringLongPollingBot, LongPollingSingleThreadUpd
                 .build();
         try {
             telegramClient.execute(message);
+            return true;
         } catch (TelegramApiException e) {
             log.error("Erro ao enviar mensagem HTML para chatId={}", chatId, e);
+            return false;
+        }
+    }
+
+    private ScheduledItemType parseItemType(String rawType) {
+        if (rawType == null) {
+            return null;
+        }
+        return switch (rawType.trim().toLowerCase()) {
+            case "rotina", "routine" -> ScheduledItemType.ROUTINE;
+            case "agenda", "evento", "event" -> ScheduledItemType.AGENDA;
+            default -> null;
+        };
+    }
+
+    private String formatOccurredAt(String occurredAtIso) {
+        if (occurredAtIso == null) {
+            return "";
+        }
+        try {
+            return Instant.parse(occurredAtIso)
+                    .atZone(DailyReportService.SAO_PAULO_ZONE)
+                    .format(HISTORY_TIME_FORMAT);
+        } catch (DateTimeParseException e) {
+            return occurredAtIso;
         }
     }
 

@@ -4,6 +4,8 @@ import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 import pedro.TeleTaskBot.model.EventModel;
 import pedro.TeleTaskBot.model.ScheduledItem;
+import pedro.TeleTaskBot.model.ScheduledItemType;
+import pedro.TeleTaskBot.model.TaskEventAction;
 import pedro.TeleTaskBot.model.TaskModel;
 import pedro.TeleTaskBot.model.UserModel;
 import pedro.TeleTaskBot.repository.EventRepository;
@@ -22,11 +24,16 @@ public class RoutineService {
     private final UserRepository userRepository;
     private final TaskRepository taskRepository;
     private final EventRepository eventRepository;
+    private final TaskEventHistoryService taskEventHistoryService;
 
-    public RoutineService(UserRepository userRepository, TaskRepository taskRepository, EventRepository eventRepository) {
+    public RoutineService(UserRepository userRepository,
+                          TaskRepository taskRepository,
+                          EventRepository eventRepository,
+                          TaskEventHistoryService taskEventHistoryService) {
         this.userRepository = userRepository;
         this.taskRepository = taskRepository;
         this.eventRepository = eventRepository;
+        this.taskEventHistoryService = taskEventHistoryService;
     }
 
     @Transactional
@@ -37,7 +44,10 @@ public class RoutineService {
         TaskModel task = new TaskModel(time, description, day);
         task.setUser(user);
 
-        taskRepository.save(task);
+        TaskModel saved = taskRepository.save(task);
+        long itemId = (saved != null && saved.getId() != null) ? saved.getId() : 0L;
+        taskEventHistoryService.recordLifecycleEvent(
+                chatId, ScheduledItemType.ROUTINE, itemId, description, TaskEventAction.CREATED, null);
     }
 
     @Transactional
@@ -47,7 +57,11 @@ public class RoutineService {
             return false;
         }
 
-        taskRepository.delete(taskOpt.get());
+        TaskModel task = taskOpt.get();
+        String snapshot = task.getDescription();
+        taskRepository.delete(task);
+        taskEventHistoryService.recordLifecycleEvent(
+                chatId, ScheduledItemType.ROUTINE, taskId, snapshot, TaskEventAction.DELETED, null);
         return true;
     }
 
@@ -58,7 +72,11 @@ public class RoutineService {
 
         EventModel event = new EventModel(date, time, description);
         event.setUser(user);
-        eventRepository.save(event);
+
+        EventModel saved = eventRepository.save(event);
+        long itemId = (saved != null && saved.getId() != null) ? saved.getId() : 0L;
+        taskEventHistoryService.recordLifecycleEvent(
+                chatId, ScheduledItemType.AGENDA, itemId, description, TaskEventAction.CREATED, null);
     }
 
     @Transactional
@@ -68,7 +86,11 @@ public class RoutineService {
             return false;
         }
 
-        eventRepository.delete(eventOpt.get());
+        EventModel event = eventOpt.get();
+        String snapshot = event.getDescription();
+        eventRepository.delete(event);
+        taskEventHistoryService.recordLifecycleEvent(
+                chatId, ScheduledItemType.AGENDA, eventId, snapshot, TaskEventAction.DELETED, null);
         return true;
     }
 
